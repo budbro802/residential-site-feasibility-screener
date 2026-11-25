@@ -15,12 +15,27 @@ const mainMap = new Map({
   basemap: "topo-vector",
 });
 
+const [GraphicsLayer, Graphic] = await $arcgis.import([
+  "@arcgis/core/layers/GraphicsLayer.js",
+  "@arcgis/core/Graphic.js",
+]);
+
 const view = new MapView({
   container: "mapDiv",
   map: mainMap,
   zoom: 14,
   center: [-84.549, 33.956], // longitude, latitude
 });
+
+view.popup.dockEnabled = false;
+
+// City of Marietta Boundary
+const cityBoundary = new FeatureLayer({
+  url: "https://services2.arcgis.com/OKqf9cl3ItPM5Rid/ArcGIS/rest/services/City_Limits_72971/FeatureServer/8",
+  title: "City Boundary",
+});
+
+mainMap.add(cityBoundary);
 
 // Marietta Parcel Layer
 const parcelSymbol = {
@@ -33,16 +48,233 @@ const parcelSymbol = {
   },
 };
 
+// Parcel Render
 const parcelRenderer = {
   type: "simple",
   symbol: parcelSymbol,
+};
+
+// Define a pop-up for Trailheads
+const parcelPopups = {
+  title: "Parcel: {PARCEL}",
+  content:
+    //"<b>City:</b> {CITY_JUR}<br><b>Cross Street:</b> {X_STREET}<br><b>Parking:</b> {PARKING}<br><b>Elevation:</b> {ELEV_FT} ft",
+    "<table><tr><th><b>Parcel ID</b></th><td>{PARCEL}</td></tr><tr><th><b>Property Address</b></th><td>{ADDRESS}</td></tr><tr><th><b>City</b></th><td>{CITY}</td></tr><tr><th><b>Zoning</b></th><td>{ZONING}</td></tr></table>",
 };
 
 const parcelLayer = new FeatureLayer({
   url: "https://services2.arcgis.com/OKqf9cl3ItPM5Rid/arcgis/rest/services/Parcels_Public_View/FeatureServer/138",
   title: "Parcels",
   renderer: parcelRenderer,
+  popupTemplate: parcelPopups,
+  outFields: ["ZONING"],
   opacity: 0.75,
 });
 
 mainMap.add(parcelLayer);
+
+// Render for Flood Zones
+function floodZoneSymbol(value, color) {
+  return {
+    value: value,
+    symbol: {
+      color: color,
+      type: "simple-fill",
+      style: "solid",
+      outline: {
+        color: [70, 100, 130, 0.5],
+        width: 0.5,
+      },
+    },
+    label: value,
+  };
+}
+
+// const floodZoneRenderer = {
+//   type: "unique-value",
+//   field: "FLD_ZONE",
+//   defaultSymbol: floodZoneSymbol(value, color),
+//   uniqueValueInfos: [
+//     createFillSymbol("Natural Areas", "#9E559C"),
+//     createFillSymbol("Regional Open Space", "#A7C636"),
+//     createFillSymbol("Local Park", "#149ECE"),
+//     createFillSymbol("Regional Recreation Park", "#ED5151"),
+//   ],
+// };
+
+const floodLayer = new FeatureLayer({
+  url: "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28",
+  title: "FEMA Flood Zones",
+  visible: false,
+});
+
+mainMap.add(floodLayer);
+
+let activeSelectedGraphic = null;
+
+const zoningDescriptions = {
+  R1: "Single-Family Residential/Agriculture (1 unit/acre)",
+  R2: "Single-Family Residential (2 units/acre)",
+  R3: "Single-Family Residential (3 units/acre)",
+  R4: "Single-Family Residential (4 units/acre)",
+  RA4: "Single-Family Residential-Attached (4 units/acre)",
+  RA6: "Single-Family Residential-Attached (6 units/acre)",
+  RA8: "Single-Family Residential-Attached (8 units/acre)",
+  OI: "Office Institutional",
+  RRC: "Regional Retail Commercial",
+  CRC: "Community Retail Commercial",
+  MHP: "Mobile Home Park",
+  PRDSF: "Planned Residential Development (single-family)",
+  RM8: "Multi-Family Residential (8 units/acre)",
+  RM10: "Multi-Family Residential (10 units/acre)",
+  RM12: "Multi-Family Residential (12 units/acre)",
+  RHR: "Residential High-Rise",
+  PRDMF: "Planned Residential Development (multi-family)",
+  NRC: "Neighborhood Retail Commercial",
+  CBD: "Central Business District",
+  PCD: "Planned Commercial Development",
+  MXD: "Mixed-Use Development",
+  OIT: "Office Institution Transitional",
+  LRO: "Low-Rise Office",
+  OS: "Office Services",
+  OHR: "Office High-Rise",
+  LI: "Light Industrial",
+  HI: "Heavy Industrial",
+  PID: "Planned Industrial Development",
+  RRX: "Railroads and Railroad Crossings",
+};
+
+view.on("click", async (event) => {
+  const hitTestStore = await view.hitTest(event, {
+    include: [parcelLayer],
+  });
+
+  if (hitTestStore.results.length > 0) {
+    console.log(hitTestStore);
+    const hitTestStoreGeo = hitTestStore.results[0].graphic.geometry;
+    console.log(hitTestStoreGeo);
+
+    const parcelZoning = hitTestStore.results[0].graphic.attributes.ZONING;
+
+    console.log(hitTestStore.results[0].graphic.attributes);
+    console.log(parcelZoning);
+
+    const zoningDescription = zoningDescriptions[parcelZoning];
+
+    if (zoningDescription !== undefined) {
+      document.getElementById("zoningScreeningResult").textContent =
+        `Zoning: ${parcelZoning} - ${zoningDescription}`;
+    } else {
+      document.getElementById("zoningScreeningResult").textContent =
+        `Zoning: ${parcelZoning || "Unavailable"} - Description requires verification.`;
+    }
+
+    const queryParams = floodLayer.createQuery();
+    queryParams.geometry = hitTestStore.results[0].graphic.geometry;
+    queryParams.spatialRelationship = "intersects";
+
+    floodLayer
+      .queryFeatures(queryParams)
+      .then(function (results) {
+        // prints the array of result graphics to the console
+        console.log(results.features);
+        console.log(`FEMA feature count: ${results.features.length}`);
+
+        view.graphics.removeAll();
+
+        const parcelPolygon = new Graphic({
+          geometry: hitTestStoreGeo,
+          symbol: {
+            type: "simple-fill",
+            color: [255, 255, 0, 0.4],
+            style: "solid",
+            outline: {
+              color: [0, 255, 0],
+              width: 2,
+            },
+          },
+        });
+
+        console.log(results.features[0]);
+
+        let graphicVar = [];
+        let hasFloodHazard = false;
+
+        for (let i = 0; i < results.features.length; i++) {
+          if (
+            results.features[i].attributes.FLD_ZONE === "AE" &&
+            results.features[i].attributes.ZONE_SUBTY === "FLOODWAY"
+          ) {
+            hasFloodHazard = true;
+            results.features[i].symbol = {
+              type: "simple-fill",
+              style: "cross",
+              color: "red",
+              outline: {
+                color: [255, 255, 255, 0.5],
+                width: 0.5,
+              },
+            };
+
+            graphicVar.push(results.features[i]);
+          } else if (results.features[i].attributes.FLD_ZONE === "AE") {
+            hasFloodHazard = true;
+            results.features[i].symbol = {
+              type: "simple-fill",
+              style: "solid",
+              color: [255, 165, 0, 0.7],
+              outline: {
+                color: [255, 255, 255, 0.5],
+                width: 0.5,
+              },
+            };
+
+            graphicVar.push(results.features[i]);
+          } else if (
+            results.features[i].attributes.FLD_ZONE === "X" &&
+            results.features[i].attributes.ZONE_SUBTY ===
+              "0.2 PCT ANNUAL CHANCE FLOOD HAZARD"
+          ) {
+            hasFloodHazard = true;
+            results.features[i].symbol = {
+              type: "simple-fill",
+              style: "solid",
+              color: [179, 157, 219, 0.8],
+              outline: {
+                color: [255, 255, 255, 0.5],
+                width: 0.5,
+              },
+            };
+            graphicVar.push(results.features[i]);
+          }
+
+          // graphicVar.push(results.features[i]);
+
+          console.log(i, results.features[i].attributes.FLD_ZONE);
+        }
+
+        if (results.features.length === 0) {
+          document.getElementById("floodScreeningResult").textContent =
+            "No FEMA flood hazard features returned for this parcel. Data coverage may require verification.";
+        } else if (hasFloodHazard === true) {
+          console.log("Potential Constraint - Further Investigation Needed");
+          document.getElementById("floodScreeningResult").textContent =
+            "Potential Constraint - Further Investigation Needed";
+        } else {
+          document.getElementById("floodScreeningResult").textContent =
+            "No qualifying mapped flood hazard intersection indentified.";
+        }
+
+        view.graphics.addMany(graphicVar);
+        view.graphics.add(parcelPolygon);
+      })
+      .catch(function (error) {
+        console.log(error);
+
+        document.getElementById("floodScreeningResult").textContent =
+          "The FEMA service could not be completed.";
+      });
+  } else {
+    console.log("No Parcel Found!!!");
+  }
+});
