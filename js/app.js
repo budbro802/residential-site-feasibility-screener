@@ -90,18 +90,6 @@ function floodZoneSymbol(value, color) {
   };
 }
 
-// const floodZoneRenderer = {
-//   type: "unique-value",
-//   field: "FLD_ZONE",
-//   defaultSymbol: floodZoneSymbol(value, color),
-//   uniqueValueInfos: [
-//     createFillSymbol("Natural Areas", "#9E559C"),
-//     createFillSymbol("Regional Open Space", "#A7C636"),
-//     createFillSymbol("Local Park", "#149ECE"),
-//     createFillSymbol("Regional Recreation Park", "#ED5151"),
-//   ],
-// };
-
 const floodLayer = new FeatureLayer({
   url: "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28",
   title: "FEMA Flood Zones",
@@ -151,8 +139,69 @@ view.on("click", async (event) => {
 
   if (hitTestStore.results.length > 0) {
     console.log(hitTestStore);
-    const hitTestStoreGeo = hitTestStore.results[0].graphic.geometry;
-    console.log(hitTestStoreGeo);
+
+    const parcelObjectID = hitTestStore.results[0].graphic.attributes.OBJECTID;
+    console.log("Selected Parcel ObjectID:", parcelObjectID);
+
+    const parcelQuery = parcelLayer.createQuery();
+
+    parcelQuery.objectIds = [parcelObjectID];
+    parcelQuery.returnGeometry = true;
+
+    console.log(parcelQuery);
+
+    let parcelQueryResults;
+
+    try {
+      parcelQueryResults = await parcelLayer.queryFeatures(parcelQuery);
+      console.log("Parcel Query Results:", parcelQueryResults);
+    } catch (error) {
+      console.error("Parcel query failed:", error);
+
+      document.getElementById("floodScreeningResult").textContent =
+        "Unable to screen parcel. Parcel geometry unavailable.";
+
+      document.getElementById("zoningScreeningResult").textContent =
+        "Zoning screening not completed.";
+
+      view.graphics.removeAll();
+
+      return;
+    }
+
+    // Gaurd Clause for missing geometry array
+    if (parcelQueryResults.features.length === 0) {
+      console.warn("No parcel feature returned");
+
+      document.getElementById("floodScreeningResult").textContent =
+        "Unable to screen parcel. Parcel geometry unavailable.";
+
+      document.getElementById("zoningScreeningResult").textContent =
+        "Zoning screening not completed.";
+
+      view.graphics.removeAll();
+
+      return;
+    }
+
+    const originalParcelGeometry = parcelQueryResults.features[0].geometry;
+
+    console.log(`Original Parcel Geometry: ${originalParcelGeometry}`);
+
+    // Gaurd clause for missing geometry
+    if (!originalParcelGeometry) {
+      console.warn("Parcel feature returned without geometry.");
+
+      document.getElementById("floodScreeningResult").textContent =
+        "Unable to screen parcel. Parcel geometry unavailable.";
+
+      document.getElementById("zoningScreeningResult").textContent =
+        "Zoning screening not completed.";
+
+      view.graphics.removeAll();
+
+      return;
+    }
 
     const parcelZoning = hitTestStore.results[0].graphic.attributes.ZONING;
 
@@ -170,7 +219,7 @@ view.on("click", async (event) => {
     }
 
     const queryParams = floodLayer.createQuery();
-    queryParams.geometry = hitTestStore.results[0].graphic.geometry;
+    queryParams.geometry = originalParcelGeometry;
     queryParams.spatialRelationship = "intersects";
 
     floodLayer
@@ -183,7 +232,7 @@ view.on("click", async (event) => {
         view.graphics.removeAll();
 
         const parcelPolygon = new Graphic({
-          geometry: hitTestStoreGeo,
+          geometry: originalParcelGeometry,
           symbol: {
             type: "simple-fill",
             color: [255, 255, 0, 0.4],
