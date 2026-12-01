@@ -316,6 +316,10 @@ view.on("click", async (event) => {
 
         view.graphics.addMany(graphicVar);
         view.graphics.add(parcelPolygon);
+
+        parcelLayer.visible = false;
+
+        view.goTo(originalParcelGeometry.extent.expand(2));
       })
       .catch(function (error) {
         console.log(error);
