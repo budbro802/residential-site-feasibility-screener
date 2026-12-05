@@ -23,8 +23,8 @@ const [GraphicsLayer, Graphic] = await $arcgis.import([
 const view = new MapView({
   container: "mapDiv",
   map: mainMap,
-  zoom: 14,
   center: [-84.549, 33.956], // longitude, latitude
+  zoom: 14,
 });
 
 view.popup.dockEnabled = false;
@@ -131,6 +131,34 @@ const zoningDescriptions = {
   PID: "Planned Industrial Development",
   RRX: "Railroads and Railroad Crossings",
 };
+
+const chooseAnotherParcelButton = document.getElementById(
+  "chooseAnotherParcel",
+);
+
+console.log(chooseAnotherParcelButton);
+
+chooseAnotherParcelButton.addEventListener("click", function () {
+  console.log("Choose Another Parcel clicked");
+
+  parcelLayer.visible = true;
+  view.graphics.removeAll();
+
+  view.closePopup();
+
+  document.getElementById("zoningScreeningResult").textContent =
+    "Zoning: Select a parcel to view zoning information.";
+
+  document.getElementById("floodScreeningResult").textContent =
+    "Select a parcel to begin screening.";
+
+  view.goTo({
+    center: [-84.549, 33.956], // longitude, latitude
+    zoom: 14,
+  });
+
+  chooseAnotherParcelButton.hidden = true;
+});
 
 view.on("click", async (event) => {
   const hitTestStore = await view.hitTest(event, {
@@ -320,6 +348,8 @@ view.on("click", async (event) => {
         parcelLayer.visible = false;
 
         view.goTo(originalParcelGeometry.extent.expand(2));
+
+        chooseAnotherParcelButton.hidden = false;
       })
       .catch(function (error) {
         console.log(error);
