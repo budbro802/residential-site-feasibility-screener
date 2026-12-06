@@ -27,7 +27,12 @@ const view = new MapView({
   zoom: 14,
 });
 
-view.popup.dockEnabled = false;
+view.popup.dockEnabled = true;
+
+view.popup.dockOptions = {
+  postion: "top-right",
+  breakpoint: false,
+};
 
 // City of Marietta Boundary
 const cityBoundary = new FeatureLayer({
@@ -152,10 +157,16 @@ chooseAnotherParcelButton.addEventListener("click", function () {
   document.getElementById("floodScreeningResult").textContent =
     "Select a parcel to begin screening.";
 
-  view.goTo({
-    center: [-84.549, 33.956], // longitude, latitude
-    zoom: 14,
-  });
+  view
+    .goTo({
+      center: [-84.549, 33.956], // longitude, latitude
+      zoom: 14,
+    })
+    .catch(function (error) {
+      if (error.name !== "AbortError") {
+        console.error("Reset navigation failed:", error);
+      }
+    });
 
   chooseAnotherParcelButton.hidden = true;
 });
@@ -263,10 +274,10 @@ view.on("click", async (event) => {
           geometry: originalParcelGeometry,
           symbol: {
             type: "simple-fill",
-            color: [255, 255, 0, 0.4],
+            color: [255, 255, 0, 0.05],
             style: "solid",
             outline: {
-              color: [0, 255, 0],
+              color: [0, 255, 255],
               width: 2,
             },
           },
@@ -347,7 +358,13 @@ view.on("click", async (event) => {
 
         parcelLayer.visible = false;
 
-        view.goTo(originalParcelGeometry.extent.expand(2));
+        view
+          .goTo(originalParcelGeometry.extent.expand(2))
+          .catch(function (error) {
+            if (error.name !== "AbortError") {
+              console.error("Parcel navigation failed:", error);
+            }
+          });
 
         chooseAnotherParcelButton.hidden = false;
       })
