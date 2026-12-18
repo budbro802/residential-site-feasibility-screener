@@ -30,7 +30,7 @@ const view = new MapView({
 view.popup.dockEnabled = true;
 
 view.popup.dockOptions = {
-  postion: "top-right",
+  position: "top-right",
   breakpoint: false,
 };
 
@@ -72,11 +72,23 @@ const parcelLayer = new FeatureLayer({
   title: "Parcels",
   renderer: parcelRenderer,
   popupTemplate: parcelPopups,
-  outFields: ["ZONING"],
+  outFields: ["ZONING", "ACREAGE", "Shape__Area"],
   opacity: 0.75,
 });
 
 mainMap.add(parcelLayer);
+
+parcelLayer.when(function () {
+  console.table(
+    parcelLayer.fields.map(function (fields) {
+      return {
+        name: fields.name,
+        alias: fields.alias,
+        type: fields.type,
+      };
+    }),
+  );
+});
 
 // Render for Flood Zones
 function floodZoneSymbol(value, color) {
@@ -137,6 +149,15 @@ const zoningDescriptions = {
   RRX: "Railroads and Railroad Crossings",
 };
 
+const zoningRules = {
+  R3: {
+    detachedSingleFamilyPermitted: true,
+    minimumLotSize: 10000,
+  },
+};
+
+//console.log(zoningRules.R3);
+
 const chooseAnotherParcelButton = document.getElementById(
   "chooseAnotherParcel",
 );
@@ -153,6 +174,9 @@ chooseAnotherParcelButton.addEventListener("click", function () {
 
   document.getElementById("zoningScreeningResult").textContent =
     "Zoning: Select a parcel to view zoning information.";
+
+  document.getElementById("zoningCompatibilityResult").textContent =
+    "Zoning compatibility: Not yet evaluated.";
 
   document.getElementById("floodScreeningResult").textContent =
     "Select a parcel to begin screening.";
@@ -191,6 +215,7 @@ view.on("click", async (event) => {
 
     let parcelQueryResults;
 
+    // Retrieve original parcel geometry and handle service query failures
     try {
       parcelQueryResults = await parcelLayer.queryFeatures(parcelQuery);
       console.log("Parcel Query Results:", parcelQueryResults);
@@ -202,6 +227,12 @@ view.on("click", async (event) => {
 
       document.getElementById("zoningScreeningResult").textContent =
         "Zoning screening not completed.";
+
+      document.getElementById("zoningCompatibilityResult").textContent =
+        "Zoning compatibility: Screening not completed.";
+
+      document.getElementById("lotSizeScreeningResult").textContent =
+        "Lot size: Screening not completed.";
 
       view.graphics.removeAll();
 
@@ -215,8 +246,14 @@ view.on("click", async (event) => {
       document.getElementById("floodScreeningResult").textContent =
         "Unable to screen parcel. Parcel geometry unavailable.";
 
+      document.getElementById("zoningCompatibilityResult").textContent =
+        "Zoning compatibility: Screening not completed.";
+
       document.getElementById("zoningScreeningResult").textContent =
         "Zoning screening not completed.";
+
+      document.getElementById("lotSizeScreeningResult").textContent =
+        "Lot size: Screening not completed.";
 
       view.graphics.removeAll();
 
@@ -237,6 +274,12 @@ view.on("click", async (event) => {
       document.getElementById("zoningScreeningResult").textContent =
         "Zoning screening not completed.";
 
+      document.getElementById("zoningCompatibilityResult").textContent =
+        "Zoning compatibility: Screening not completed.";
+
+      document.getElementById("lotSizeScreeningResult").textContent =
+        "Lot size: Screening not completed.";
+
       view.graphics.removeAll();
 
       return;
@@ -244,10 +287,84 @@ view.on("click", async (event) => {
 
     const parcelZoning = hitTestStore.results[0].graphic.attributes.ZONING;
 
+    const parcelAcreage = hitTestStore.results[0].graphic.attributes.ACREAGE;
+
+    console.log(`Parcel Acreage: ${parcelAcreage}`);
+
+    const parcelSquareFeet = parcelAcreage * 43560;
+
+    console.log("Parcel Square Feed:", parcelSquareFeet);
+
+    // Retrieve geometry-related area for acreage verification
+    const parcelShapeArea =
+      hitTestStore.results[0].graphic.attributes.Shape__Area;
+
+    console.log("Parcel Shape Area:", parcelShapeArea);
+
+    const hasValidParcelArea =
+      Number.isFinite(parcelAcreage) && parcelAcreage > 0;
+
+    console.log("Valid Parcel Area:", hasValidParcelArea);
+
+    // Validare secondary parcel area management
+    const hasValidShapeArea =
+      Number.isFinite(parcelShapeArea) && parcelShapeArea > 0;
+
+    console.log("Valid Shape Area:", hasValidShapeArea);
+
     console.log(hitTestStore.results[0].graphic.attributes);
     console.log(parcelZoning);
 
     const zoningDescription = zoningDescriptions[parcelZoning];
+
+    const parcelZoningRules = zoningRules[parcelZoning];
+
+    console.log("Applicable Zoning Rules:", parcelZoningRules);
+
+    // PERMITTED LAND USE CONDITIONAL
+    if (parcelZoningRules === undefined) {
+      document.getElementById("zoningCompatibilityResult").textContent =
+        "Zoning compatibility: Screening rules unavailable.";
+    } else if (parcelZoningRules.detachedSingleFamilyPermitted === true) {
+      document.getElementById("zoningCompatibilityResult").textContent =
+        "Zoning compatibility: Detached single-family dwellings are permitted.";
+    } else if (parcelZoningRules.detachedSingleFamilyPermitted === false) {
+      document.getElementById("zoningCompatibilityResult").textContent =
+        "Zoning compatibility: Detached single-family dwellings are not permitted.";
+    } else {
+      document.getElementById("zoningCompatibilityResult").textContent =
+        "Zoning compatibility: Requires verification.";
+    }
+
+    //MINIMUM LOT SIZE CONDITIONAL
+    if (
+      parcelZoningRules === undefined ||
+      !Number.isFinite(parcelZoningRules.minimumLotSize) ||
+      parcelZoningRules.minimumLotSize <= 0
+    ) {
+      document.getElementById("lotSizeScreeningResult").textContent =
+        "Lot size: Requirements unavailable.";
+    } else if (!hasValidParcelArea || !hasValidShapeArea) {
+      document.getElementById("lotSizeScreeningResult").textContent =
+        "Lot size: Parcel area requires verification.";
+    } else {
+      const acreageMeetsMinimum =
+        parcelSquareFeet >= parcelZoningRules.minimumLotSize;
+
+      const shapeAreaMeetsMinimum =
+        parcelShapeArea >= parcelZoningRules.minimumLotSize;
+
+      if (acreageMeetsMinimum !== shapeAreaMeetsMinimum) {
+        document.getElementById("lotSizeScreeningResult").textContent =
+          "Lot size: Conflicting area measurements. Further verification needed.";
+      } else if (acreageMeetsMinimum) {
+        document.getElementById("lotSizeScreeningResult").textContent =
+          `Lot size: ${parcelSquareFeet.toFixed(2)} sq. ft. meets the minimum requirement of ${parcelZoningRules.minimumLotSize} sq. ft.`;
+      } else {
+        document.getElementById("lotSizeScreeningResult").textContent =
+          `Lot size: ${parcelSquareFeet.toFixed(2)} sq. ft. is below the minimum requirement of ${parcelZoningRules.minimumLotSize} sq. ft. Further investigation needed.`;
+      }
+    }
 
     if (zoningDescription !== undefined) {
       document.getElementById("zoningScreeningResult").textContent =
