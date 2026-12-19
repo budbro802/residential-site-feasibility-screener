@@ -150,9 +150,28 @@ const zoningDescriptions = {
 };
 
 const zoningRules = {
+  // Section 708.01 - R-1
+  R1: {
+    detachedSingleFamilyPermitted: true,
+    minimumLotSize: 25000,
+  },
+
+  // Section 708.02 - R-2
+  R2: {
+    detachedSingleFamilyPermitted: true,
+    minimumLotSize: 15000,
+  },
+
+  // Section 708.03 - R-3
   R3: {
     detachedSingleFamilyPermitted: true,
     minimumLotSize: 10000,
+  },
+
+  // Section 708.04 - R4
+  R4: {
+    detachedSingleFamilyPermitted: true,
+    minimumLotSize: 7500,
   },
 };
 
