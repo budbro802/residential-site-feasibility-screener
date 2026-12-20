@@ -113,7 +113,15 @@ const floodLayer = new FeatureLayer({
   visible: false,
 });
 
+const wetlandsLayer = new FeatureLayer({
+  url: "https://fwspublicservices.wim.usgs.gov/wetlandsmapservice/rest/services/Wetlands/MapServer/0",
+  title: "National Wetlands Inventory",
+  visible: false,
+});
+
 mainMap.add(floodLayer);
+
+mainMap.add(wetlandsLayer);
 
 let activeSelectedGraphic = null;
 
@@ -393,9 +401,36 @@ view.on("click", async (event) => {
         `Zoning: ${parcelZoning || "Unavailable"} - Description requires verification.`;
     }
 
+    // Configure floodlayer spatial query
     const queryParams = floodLayer.createQuery();
     queryParams.geometry = originalParcelGeometry;
     queryParams.spatialRelationship = "intersects";
+
+    // Configure wetlands spatial query
+    const wetlandsQuery = wetlandsLayer.createQuery();
+    wetlandsQuery.geometry = originalParcelGeometry;
+    wetlandsLayer.spatialRelationship = "intersects";
+    wetlandsQuery.outFields = ["OBJECTID", "ATTRIBUTE", "WETLAND_TYPE"];
+    wetlandsQuery.returnGeometry = true;
+
+    console.log("Wetlands Query:", wetlandsQuery);
+
+    // Execute wetlands spatial query
+    wetlandsLayer
+      .queryFeatures(wetlandsQuery)
+      .then(function (wetlandsResults) {
+        console.log("Wetlands Results:", wetlandsResults);
+        console.log("Wetlands Feature Count:", wetlandsResults.features.length);
+
+        // Inspect returned habitat classifications
+        wetlandsResults.features.forEach(function (feature) {
+          console.log("Wetland Type:", feature.attributes.WETLAND_TYPE);
+          console.log("Habitat Code:", feature.attributes.ATTRIBUTE);
+        });
+      })
+      .catch(function (error) {
+        console.error("Wetlands query failed:", error);
+      });
 
     floodLayer
       .queryFeatures(queryParams)
