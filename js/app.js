@@ -78,17 +78,17 @@ const parcelLayer = new FeatureLayer({
 
 mainMap.add(parcelLayer);
 
-parcelLayer.when(function () {
-  console.table(
-    parcelLayer.fields.map(function (fields) {
-      return {
-        name: fields.name,
-        alias: fields.alias,
-        type: fields.type,
-      };
-    }),
-  );
-});
+// parcelLayer.when(function () {
+//   console.table(
+//     parcelLayer.fields.map(function (fields) {
+//       return {
+//         name: fields.name,
+//         alias: fields.alias,
+//         type: fields.type,
+//       };
+//     }),
+//   );
+// });
 
 // Render for Flood Zones
 function floodZoneSymbol(value, color) {
@@ -208,8 +208,11 @@ chooseAnotherParcelButton.addEventListener("click", function () {
   document.getElementById("floodScreeningResult").textContent =
     "Select a parcel to begin screening.";
 
-  view
-    .goTo({
+  document.getElementById("wetlandsScreeningResult").textContent =
+    "Wetlands: Not yet evaluated.";
+
+  //prettier-ignore
+  view.goTo({
       center: [-84.549, 33.956], // longitude, latitude
       zoom: 14,
     })
@@ -261,6 +264,9 @@ view.on("click", async (event) => {
       document.getElementById("lotSizeScreeningResult").textContent =
         "Lot size: Screening not completed.";
 
+      document.getElementById("wetlandsScreeningResult").textContent =
+        "Wetlands: Screening not completed.";
+
       view.graphics.removeAll();
 
       return;
@@ -281,6 +287,9 @@ view.on("click", async (event) => {
 
       document.getElementById("lotSizeScreeningResult").textContent =
         "Lot size: Screening not completed.";
+
+      document.getElementById("wetlandsScreeningResult").textContent =
+        "Wetlands: Screening not completed.";
 
       view.graphics.removeAll();
 
@@ -306,6 +315,9 @@ view.on("click", async (event) => {
 
       document.getElementById("lotSizeScreeningResult").textContent =
         "Lot size: Screening not completed.";
+
+      document.getElementById("wetlandsScreeningResult").textContent =
+        "Wetlands: Screening not completed.";
 
       view.graphics.removeAll();
 
@@ -422,14 +434,77 @@ view.on("click", async (event) => {
         console.log("Wetlands Results:", wetlandsResults);
         console.log("Wetlands Feature Count:", wetlandsResults.features.length);
 
+        // Initiate habitat screening flags
+        let hasWetland = false;
+        let hasAquaticHabitat = false;
+        let hasUnclassifiedHabitat = false;
+
         // Inspect returned habitat classifications
         wetlandsResults.features.forEach(function (feature) {
-          console.log("Wetland Type:", feature.attributes.WETLAND_TYPE);
+          const wetlandType = feature.attributes.WETLAND_TYPE;
+
+          console.log("Wetland Type:", wetlandType);
           console.log("Habitat Code:", feature.attributes.ATTRIBUTE);
+
+          if (
+            wetlandType === "Freshwater Emergent Wetland" ||
+            wetlandType === "Freshwater Forested/Shrub Wetland" ||
+            wetlandType === "Estuarine and Marine Wetland"
+          ) {
+            hasWetland = true;
+          } else if (
+            wetlandType === "Freshwater Pond" ||
+            wetlandType === "Lake" ||
+            wetlandType === "Riverine" ||
+            wetlandType === "Estuarine and Marine Deepwater"
+          ) {
+            hasAquaticHabitat = true;
+          } else {
+            hasUnclassifiedHabitat = true;
+          }
         });
+
+        console.log("Has Wetland:", hasWetland);
+        console.log("Has Aquatic Habitat:", hasAquaticHabitat);
+        console.log("Has Unclassified Habitat:", hasUnclassifiedHabitat);
+
+        // Initialize habitat screening messages
+        const wetlandsMessages = [];
+
+        if (hasWetland) {
+          wetlandsMessages.push("Mapped wetland intersection identified.");
+        }
+
+        if (hasAquaticHabitat) {
+          wetlandsMessages.push(
+            "Mapped aquatic habitat intersection identified.",
+          );
+        }
+
+        if (hasUnclassifiedHabitat) {
+          wetlandsMessages.push(
+            "Habitat classification requires verification.",
+          );
+        }
+
+        if (wetlandsResults.exceededTransferLimit === true) {
+          wetlandsMessages.push(
+            "Screening results are incomplete. Further verification needed.",
+          );
+        } else if (wetlandsResults.features.length === 0) {
+          wetlandsMessages.push("No mapped habitat intersection identified.");
+        }
+
+        console.log("Wetlands Messages:", wetlandsMessages);
+
+        document.getElementById("wetlandsScreeningResult").textContent =
+          "Wetlands: " + wetlandsMessages.join(" ");
       })
       .catch(function (error) {
         console.error("Wetlands query failed:", error);
+
+        document.getElementById("wetlandsScreeningResult").textContent =
+          "Wetlands: Screening unavailable. Further verification needed.";
       });
 
     floodLayer
