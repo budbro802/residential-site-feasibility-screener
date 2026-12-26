@@ -183,7 +183,8 @@ const zoningRules = {
   },
 };
 
-//console.log(zoningRules.R3);
+// Track the active parcel screening request
+let activeScreeningRequestId = 0;
 
 const chooseAnotherParcelButton = document.getElementById(
   "chooseAnotherParcel",
@@ -192,6 +193,11 @@ const chooseAnotherParcelButton = document.getElementById(
 console.log(chooseAnotherParcelButton);
 
 chooseAnotherParcelButton.addEventListener("click", function () {
+  // Invalidate previous screening requests
+  activeScreeningRequestId++;
+
+  console.log("Reset Request ID:", activeScreeningRequestId);
+
   console.log("Choose Another Parcel clicked");
 
   parcelLayer.visible = true;
@@ -226,9 +232,21 @@ chooseAnotherParcelButton.addEventListener("click", function () {
 });
 
 view.on("click", async (event) => {
+  // Assign a unique identifier to this screening request
+  activeScreeningRequestId++;
+  const screeningRequestId = activeScreeningRequestId;
+
+  console.log("Screening Request ID:", screeningRequestId);
+
   const hitTestStore = await view.hitTest(event, {
     include: [parcelLayer],
   });
+
+  // Ignore outdated hitTest responses
+  if (screeningRequestId !== activeScreeningRequestId) {
+    console.log("Outdated hitTest response ignored.");
+    return;
+  }
 
   if (hitTestStore.results.length > 0) {
     console.log(hitTestStore);
